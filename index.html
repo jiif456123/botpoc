@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
+    <title>Chat Pluz UAT - Test</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f4f7f9;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+        .info-card {
+            background: white;
+            padding: 2rem;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="info-card">
+        <h1>Pluz - Test de Mensajería</h1>
+        <p>El chat de Salesforce debería cargar automáticamente.</p>
+        <p><small>Ambiente: Sandbox UAT</small></p>
+    </div>
+
+    <script type='text/javascript'>
+        // 1. Manejo de Parámetros de URL
+        function getUrlParams() {
+            const params = {};
+            const queryString = window.location.search.substring(1);
+            const regex = /([^&=]+)=([^&]*)/g;
+            let m;
+            while ((m = regex.exec(queryString))) {
+                params[decodeURIComponent(m[1])] = decodeURIComponent(m[2]);
+            }
+            return params;
+        }
+
+        const urlParams = getUrlParams();
+        if(urlParams['language']) {
+            localStorage.setItem("chatLanguage", urlParams['language']);
+        }
+
+        function initEmbeddedMessaging() {
+            try {
+                // Configuración de Idioma y Comportamiento
+                embeddedservice_bootstrap.settings.language = 'es_MX'; 
+                embeddedservice_bootstrap.settings.disableReconnect = true;
+
+                // ===== Lógica del Overlay (Bloqueo de Escritura al Finalizar) =====
+                let composerOverlay = null;
+                let detachFns = [];
+
+                function positionOverlayOnComposer(overlay, iframeEl) {
+                    const rect = iframeEl.getBoundingClientRect();
+                    const composerHeight = Math.max(90, Math.min(220, Math.floor(rect.height * 0.22)));
+                    overlay.style.cssText = `
+                        position: fixed;
+                        left: ${rect.left}px;
+                        width: ${rect.width}px;
+                        height: ${composerHeight}px;
+                        top: ${rect.bottom - composerHeight}px;
+                        z-index: 2147483647;
+                        pointer-events: auto;
+                        background: linear-gradient(to top, rgba(0,0,0,0.2), transparent);
+                        display: flex;
+                        align-items: flex-end;
+                        justify-content: center;
+                        padding-bottom: 10px;
+                        user-select: none;
+                    `;
+                }
+
+                function addComposerOverlay(texto) {
+                    if (composerOverlay) return;
+                    const iframe = document.getElementById('embeddedMessagingFrame');
+                    if (!iframe) return;
+
+                    const overlay = document.createElement('div');
+                    const chip = document.createElement('div');
+                    chip.textContent = texto;
+                    chip.style.cssText = "background: #fff; padding: 8px 15px; border-radius: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.2); font-size: 13px; color: #333;";
+                    overlay.appendChild(chip);
+
+                    positionOverlayOnComposer(overlay, iframe);
+                    
+                    const updatePos = () => positionOverlayOnComposer(overlay, iframe);
+                    window.addEventListener('resize', updatePos);
+                    window.addEventListener('scroll', updatePos, true);
+                    detachFns = [() => window.removeEventListener('resize', updatePos), () => window.removeEventListener('scroll', updatePos, true)];
+
+                    document.body.appendChild(overlay);
+                    composerOverlay = overlay;
+                }
+
+                function removeComposerOverlay() {
+                    if (composerOverlay) {
+                        detachFns.forEach(fn => fn());
+                        composerOverlay.remove();
+                        composerOverlay = null;
+                    }
+                }
+
+                // ===== Eventos de Salesforce =====
+                window.addEventListener("onEmbeddedMessagingReady", () => {
+                    console.log("✅ Chat Pluz listo");
+
+                    // Rellenar Pre-chat dinámicamente si es necesario
+                    embeddedservice_bootstrap.prechatAPI.setVisiblePrechatFields({
+                        "_language": { "value": urlParams['language'] || "Spanish", "isEditableByEndUser": false }
+                    });
+
+                    // Control de Estado de Sesión
+                    window.addEventListener('onEmbeddedMessagingSessionStatusUpdate', (evt) => {
+                        const d = evt?.detail || evt;
+                        const status = d?.status || d?.sessionStatus || 'Unknown';
+
+                        if (status === 'Ended') {
+                            addComposerOverlay('La conversación ha finalizado.');
+                        } else if (status === 'Active' || status === 'Waiting') {
+                            removeComposerOverlay();
+                        }
+                    });
+                });
+
+                // Inicialización con tus credenciales de Pluz
+                embeddedservice_bootstrap.init(
+                    '00DHZ000006bOsk',
+                    'PZ_PLUZWEBB2B_UAT',
+                    'https://pluz--uat.sandbox.my.site.com/ESWPZPLUZWEBB2BUAT1760887776730',
+                    {
+                        scrt2URL: 'https://pluz--uat.sandbox.my.salesforce-scrt.com'
+                    }
+                );
+            } catch (err) {
+                console.error('❌ Error en Pluz Messaging: ', err);
+            }
+        };
+    </script>
+
+    <script type='text/javascript' 
+            src='https://pluz--uat.sandbox.my.site.com/ESWPZPLUZWEBB2BUAT1760887776730/assets/js/bootstrap.min.js' 
+            onload='initEmbeddedMessaging()'>
+    </script>
+
+</body>
+</html>
